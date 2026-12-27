@@ -12,7 +12,7 @@ public final class ModEntityTypes {
    public static final RegistryObject<EntityType<DeadNunEntity>> DEAD_NUN = ENTITY_TYPES.register(
       "dead_nun",
       () -> EntityType.Builder.<DeadNunEntity>of(DeadNunEntity::new, MobCategory.MONSTER)
-         .sized(0.9F, 0.9F).clientTrackingRange(8).updateInterval(3).build("dead_nun")
+         .sized(0.9F, 1.4F).clientTrackingRange(8).updateInterval(3).build("dead_nun")
    );
 
    public static void register(IEventBus bus) {

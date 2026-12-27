@@ -2,6 +2,10 @@ package ru.horror.deadnun.entity;
 
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Plane;
@@ -23,18 +27,12 @@ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.ClipContext.Block;
-import net.minecraft.world.level.ClipContext.Fluid;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.AbstractGlassBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.Heightmap.Types;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.HitResult.Type;
 
 public final class DeadNunEntity extends Monster {
    private static final EntityDataAccessor<Integer> PREY_ID = SynchedEntityData.defineId(DeadNunEntity.class, EntityDataSerializers.INT);
@@ -47,6 +45,15 @@ public final class DeadNunEntity extends Monster {
    public static final int HIDE = 5;
    public static final int RAGE = 6;
    public static final int KNOCK = 7;
+   public static final int STALK = 8;
+   public static final int HUNT = 9;
+   private UUID preyPlayer;
+   private Vec3 lastSeen;
+   private int watched;
+   private int unwatched;
+   private int burst;
+   private boolean phantom;
+   private boolean tall;
    private static final Set<String> PETS = Set.of("cat", "ocelot", "wolf", "horse", "donkey", "mule");
    private static final Set<String> FRIENDS = Set.of(
       new String[]{
@@ -89,7 +96,7 @@ public final class DeadNunEntity extends Monster {
       return Monster.createMonsterAttributes()
          .add(Attributes.MAX_HEALTH, 52.0)
          .add(Attributes.MOVEMENT_SPEED, 0.23)
-         .add(Attributes.ATTACK_DAMAGE, 8.0)
+         .add(Attributes.ATTACK_DAMAGE, 12.0)
          .add(Attributes.FOLLOW_RANGE, 48.0)
          .add(Attributes.KNOCKBACK_RESISTANCE, 0.65);
    }
@@ -126,7 +133,8 @@ public final class DeadNunEntity extends Monster {
       super.aiStep();
       this.grabTicks = this.getPreyId() < 0 ? 0 : this.grabTicks + 1;
       int mood = this.getMood();
-      boolean upright = mood == 3 || mood == 6 || mood == 7;
+      boolean upright = mood == 3 || mood == 6 || mood == 7 || mood == 8;
+      this.updateHitbox(upright || mood == 9);
       this.standOld = this.stand;
       this.stand = this.stand + (upright ? Math.min(0.2F, 1.0F - this.stand) : -Math.min(0.2F, this.stand));
       if (this.level() instanceof ServerLevel server && this.isAlive()) {
@@ -179,7 +187,11 @@ public final class DeadNunEntity extends Monster {
                this.getNavigation().moveTo(player, 1.1);
             }
          } else {
-            this.calm();
+            if (player != null) {
+               this.startHunting(player);
+            } else {
+               this.calm();
+            }
          }
       } else {
          boolean sneakedUp = player != null && this.screamCooldown <= 0 && this.distanceTo(player) < 4.0F && this.hasLineOfSight(player);
@@ -197,7 +209,7 @@ public final class DeadNunEntity extends Monster {
                   }
 
                   if (this.moodTicks > 25) {
-                     this.destination = player == null ? null : this.hidingSpot(server, player);
+                     this.destination = player == null ? null : NunSpots.find(server, player, 8.0, 18.0, false);
                      this.setMood(player == null ? 0 : 4);
                   }
                   break;
@@ -230,11 +242,167 @@ public final class DeadNunEntity extends Monster {
                   break;
                case 7:
                   this.knock();
+                  break;
+               case 8:
+                  this.stalk(server);
+                  break;
+               case 9:
+                  this.hunt(server);
             }
          } else {
             this.scream(player);
          }
       }
+   }
+
+   public void setPhantom() {
+      this.phantom = true;
+   }
+
+   public boolean isFree() {
+      return this.getMood() == IDLE && this.getTarget() == null;
+   }
+
+   public void startStalking(Player player) {
+      this.preyPlayer = player.getUUID();
+      this.watched = 0;
+      this.unwatched = 0;
+      this.getNavigation().stop();
+      this.face(player.position());
+      this.setMood(STALK);
+   }
+
+   private void startHunting(Player player) {
+      this.preyPlayer = player.getUUID();
+      this.lastSeen = player.position();
+      this.burst = 0;
+      this.setMood(HUNT);
+      this.playSound(SoundEvents.ENDERMAN_SCREAM, 2.0F, 0.5F);
+   }
+
+   private Player preyPlayer(ServerLevel server) {
+      Player player = this.preyPlayer == null ? null : server.getPlayerByUUID(this.preyPlayer);
+      return player != null && player.isAlive() && !player.isCreative() && !player.isSpectator()
+         && this.distanceTo(player) < 64.0F ? player : null;
+   }
+
+   private boolean isWatchedBy(Player player) {
+      Vec3 to = this.position().add(0.0, this.getBbHeight() * 0.6, 0.0).subtract(player.getEyePosition()).normalize();
+      return player.getViewVector(1.0F).dot(to) > 0.85 && player.hasLineOfSight(this);
+   }
+
+   /** Стоит в темноте, смотрит и подбирается ближе, пока на неё не смотрят. */
+   private void stalk(ServerLevel server) {
+      Player player = this.preyPlayer(server);
+      if (player == null || this.moodTicks > 1800) {
+         this.vanish(server, player);
+         return;
+      }
+      this.getNavigation().stop();
+      this.face(player.position());
+      if (this.isWatchedBy(player)) {
+         this.unwatched = 0;
+         if (++this.watched == 20) {
+            int roll = this.random.nextInt(100);
+            if (roll < 40) {
+               this.vanish(server, player);
+            } else if (roll < 70) {
+               this.destination = NunSpots.find(server, player, 8.0, 18.0, false);
+               this.setMood(FLEE);
+            }
+         }
+      } else {
+         this.watched = 0;
+         if (++this.unwatched > 100 + this.random.nextInt(200)) {
+            this.unwatched = 0;
+            double distance = this.distanceTo(player);
+            if (distance < 9.0) {
+               if (this.random.nextInt(100) < 65) {
+                  this.startHunting(player);
+               } else {
+                  this.playSound(SoundEvents.WARDEN_ROAR, 2.0F, 1.7F);
+                  this.vanish(server, player);
+               }
+            } else {
+               Vec3 closer = NunSpots.find(server, player, Math.max(5.0, distance * 0.45), distance * 0.7, true);
+               if (closer != null) {
+                  this.teleportTo(closer.x, closer.y, closer.z);
+                  this.playSound(SoundEvents.SOUL_ESCAPE, 2.0F, 0.5F);
+               }
+            }
+         }
+      }
+   }
+
+   private void vanish(ServerLevel server, Player player) {
+      if (this.phantom) {
+         this.discard();
+         return;
+      }
+      Vec3 spot = player == null ? null : NunSpots.find(server, player, 14.0, 28.0, false);
+      if (spot != null) {
+         this.teleportTo(spot.x, spot.y, spot.z);
+      }
+      this.calm();
+   }
+
+   /** Долгая охота: идёт к месту, где видела игрока, и не сразу сдаётся. */
+   private void hunt(ServerLevel server) {
+      Player player = this.preyPlayer(server);
+      if (player == null || this.moodTicks > 1800) {
+         this.calm();
+         return;
+      }
+      if (this.burst > 0) {
+         this.burst--;
+      } else if (this.random.nextInt(140) == 0) {
+         this.burst = 50;
+         this.playSound(SoundEvents.WARDEN_ROAR, 2.0F, 1.8F);
+      }
+      this.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(this.burst > 0 ? 0.36 : 0.25);
+      if (this.random.nextInt(160) == 0) {
+         this.playSound(SoundEvents.ZOMBIE_AMBIENT, 1.2F, 0.4F);
+      }
+      if (this.distanceTo(player) < 32.0F && this.hasLineOfSight(player)) {
+         this.lastSeen = player.position();
+         this.setTarget(player);
+      } else {
+         this.setTarget(null);
+         // след остыл: принюхивается и снова берёт направление на игрока
+         if (this.moodTicks % 200 == 0) {
+            this.lastSeen = player.position().add(this.random.nextInt(9) - 4, 0.0, this.random.nextInt(9) - 4);
+         }
+         if (this.moodTicks % 10 == 0) {
+            this.getNavigation().moveTo(this.lastSeen.x, this.lastSeen.y, this.lastSeen.z, 1.1);
+         }
+      }
+   }
+
+   /** Хитбокс растёт, когда монахиня выпрямляется, если над ней есть место. */
+   private void updateHitbox(boolean upright) {
+      boolean next = upright && this.level().noCollision(this,
+         this.getBoundingBox().setMaxY(this.getY() + 1.95).deflate(0.01));
+      if (next != this.tall) {
+         this.tall = next;
+         this.refreshDimensions();
+      }
+   }
+
+   @Override
+   public EntityDimensions getDimensions(Pose pose) {
+      return EntityDimensions.scalable(0.9F, this.tall ? 1.95F : 1.4F);
+   }
+
+   @Override
+   public void addAdditionalSaveData(CompoundTag tag) {
+      super.addAdditionalSaveData(tag);
+      tag.putBoolean("NunPhantom", this.phantom);
+   }
+
+   @Override
+   public void readAdditionalSaveData(CompoundTag tag) {
+      super.readAdditionalSaveData(tag);
+      this.phantom = tag.getBoolean("NunPhantom");
    }
 
    private void scream(Player player) {
@@ -250,24 +418,6 @@ public final class DeadNunEntity extends Monster {
       player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 50));
       this.screamCooldown = 400;
       this.setMood(3);
-   }
-
-   private Vec3 hidingSpot(ServerLevel server, Player player) {
-      for (int i = 0; i < 60; i++) {
-         int x = this.getBlockX() + this.random.nextInt(29) - 14;
-         int z = this.getBlockZ() + this.random.nextInt(29) - 14;
-         int y = server.getHeight(Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-         Vec3 spot = new Vec3(x + 0.5, y, z + 0.5);
-         if (!(Math.abs(y - this.getY()) > 3.0) && !(spot.distanceTo(player.position()) < 8.0)) {
-            HitResult hit = server.clip(new ClipContext(player.getEyePosition(), spot.add(0.0, 1.0, 0.0), Block.COLLIDER, Fluid.NONE, this));
-            if (hit.getType() != Type.MISS) {
-               return spot;
-            }
-         }
-      }
-
-      Vec3 away = this.position().subtract(player.position()).normalize().scale(14.0);
-      return this.position().add(away.x, 0.0, away.z);
    }
 
    private static String kind(Mob mob) {

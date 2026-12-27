@@ -1181,7 +1181,7 @@ public final class DeadNunModel extends HierarchicalModel<DeadNunEntity> {
          this.neck.xRot += -0.25F;
       }
 
-      if (state.mood == 5) {
+      if (state.mood == 5 || state.mood == 8) {
          this.head.zRot += 0.55F;
          this.jaw.xRot += 0.3F;
       }
