@@ -24,7 +24,7 @@ public final class NunSpots {
          int z = (int)Math.floor(player.getZ() + Math.sin(angle) * distance);
          for (int dy = 2; dy >= -3; dy--) {
             BlockPos pos = new BlockPos(x, player.getBlockY() + dy, z);
-            if (!level.hasChunkAt(pos) || !standable(level, pos)) {
+            if (!level.hasChunkAt(pos) || !standable(level, pos) || level.getMaxLocalRawBrightness(pos) > 11) {
                continue;
             }
             Vec3 spot = Vec3.atBottomCenterOf(pos);

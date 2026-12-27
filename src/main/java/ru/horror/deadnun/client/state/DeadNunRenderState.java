@@ -12,9 +12,6 @@ public final class DeadNunRenderState {
    public int mood;
    public float stand;
    public float grab;
-   public float knock;
-   public float scare;
-   public int kind;
    public float preyX;
    public float preyY = 10.0F;
    public float preyZ = -40.0F;

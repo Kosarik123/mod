@@ -3,16 +3,14 @@ package ru.horror.deadnun.entity;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.core.BlockPos;
-import net.minecraft.commands.arguments.EntityAnchorArgument;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
@@ -41,8 +39,6 @@ public final class DeadNunEntity extends Monster {
    public static final int HIDE = 5;
    public static final int STALK = 8;
    public static final int HUNT = 9;
-   public static final int KNOCKING = 4;
-   public static final int WAVE = 10;
 
    // сценарии
    public static final int WATCH = 0;   // стоит вдали, исчезает, когда на неё смотришь
@@ -51,20 +47,7 @@ public final class DeadNunEntity extends Monster {
    public static final int FEAST = 3;   // утаскивает животное хвостом
    public static final int CHASE = 4;   // скример и короткая погоня
    public static final int SCARE = 5;   // сразу скример (после кошмара)
-   public static final int KNOCK = 6;   // стучит в двери и окна дома
-   public static final int WINDOW = 7;  // машет в окно и смеётся
 
-   public static final int TREE = 8;   // прыгает по деревьям
-   public static final int LEAP = 11;
-   public static final int HANG = 9;   // свисает с потолка вниз головой
-   public static final int HANGING = 12;
-   private static final EntityDataAccessor<BlockPos> ANCHOR = SynchedEntityData.defineId(DeadNunEntity.class, EntityDataSerializers.BLOCK_POS);
-   private static final EntityDataAccessor<Integer> SCARE_KIND = SynchedEntityData.defineId(DeadNunEntity.class, EntityDataSerializers.INT);
-   public int screamTicks;
-   private int lastKind = -1;
-   private BlockPos perch;
-   private Vec3 jumpFrom;
-   private int jumps;
    private static final int SCARE_TICKS = 24;
    private static final int CHASE_TICKS = 20 * 20;
    private static WeakReference<DeadNunEntity> active = new WeakReference<>(null);
@@ -81,10 +64,6 @@ public final class DeadNunEntity extends Monster {
    public float stand;
    public float standOld;
    public int grabTicks;
-   private BlockPos house;
-   private int rounds;
-   private int noticed;
-   public int knockTicks;
    private Vec3 grabFrom = Vec3.ZERO;
 
    public DeadNunEntity(EntityType<? extends DeadNunEntity> type, Level level) {
@@ -118,8 +97,6 @@ public final class DeadNunEntity extends Monster {
       this.entityData.define(PREY_ID, -1);
       this.entityData.define(MOOD, IDLE);
       this.entityData.define(VICTIM, -1);
-      this.entityData.define(ANCHOR, BlockPos.ZERO);
-      this.entityData.define(SCARE_KIND, 0);
    }
 
    public int getMood() {
@@ -144,144 +121,11 @@ public final class DeadNunEntity extends Monster {
       this.victim = player.getUUID();
       this.entityData.set(VICTIM, player.getId());
       this.face(player.position());
-      if ((scenario == KNOCK || scenario == WINDOW) && !this.goToHouse(player)) {
-         this.scenario = WATCH;
-      }
-      if (scenario == TREE) {
-         this.perch = NunTrees.find((ServerLevel)this.level(), player, null);
-         if (this.perch == null) {
-            this.scenario = WATCH;
-         }
-      }
-      if (scenario == HANG) {
-         BlockPos top = NunCeiling.find((ServerLevel)this.level(), player);
-         if (top == null) {
-            this.scenario = WATCH;
-         } else {
-            this.setNoGravity(true);
-            this.teleportTo(top.getX() + 0.5, top.getY() - 2.2, top.getZ() + 0.5);
-            this.entityData.set(ANCHOR, top);
-         }
-      }
-      if (this.scenario == HANG) {
-         this.pose(HANGING);
-      } else if (this.scenario == TREE) {
-         this.setNoGravity(true);
-         this.noPhysics = true;
-         this.teleportTo(this.perch.getX() + 0.5, this.perch.getY() + 1.0, this.perch.getZ() + 0.5);
-         this.entityData.set(ANCHOR, this.perch);
-         this.pose(LEAP);
-      } else if (this.scenario == KNOCK || this.scenario == WINDOW) {
-         this.pose(this.scenario == KNOCK ? KNOCKING : WAVE);
-      } else if (scenario == SCARE) {
+      if (scenario == SCARE) {
          this.jumpScare(player, false);
       } else {
          this.pose(scenario == BEHIND ? HIDE : STALK);
       }
-   }
-
-   private boolean goToHouse(Player player) {
-      NunHouse.Place place = NunHouse.find((ServerLevel)this.level(), player, this.scenario == WINDOW);
-      if (place == null) {
-         return false;
-      }
-      this.house = place.target();
-      this.teleportTo(place.stand().x, place.stand().y, place.stand().z);
-      this.face(Vec3.atCenterOf(this.house));
-      return true;
-   }
-
-   /** Три стука, пауза, переход к другой двери или окну. Всего три захода. */
-   private void knock(Player player) {
-      this.face(Vec3.atCenterOf(this.house));
-      int t = this.phaseTicks % 70;
-      if (t == 10 || t == 18 || t == 26) {
-         this.level().broadcastEntityEvent(this, (byte)70);
-         this.level().playSound(null, this.house, SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR, SoundSource.HOSTILE, 1.6F, 0.6F);
-      }
-      if (t == 69 && (++this.rounds >= 3 || !this.goToHouse(player))) {
-         this.vanish();
-      }
-   }
-
-   /** Стучит по стеклу, пока не заметят. Заметили: машет, смеётся и уходит. */
-   private void window(ServerLevel server, Player player) {
-      this.face(player.position());
-      if (this.noticed > 0 || NunHouse.seenThroughGlass(server, player, this.position().add(0.0, 1.6, 0.0))) {
-         if (this.noticed++ % 35 == 0) {
-            this.playSound(SoundEvents.WITCH_CELEBRATE, 2.5F, 0.6F);
-         }
-      } else if (this.phaseTicks % 60 == 20) {
-         server.playSound(null, this.house, SoundEvents.GLASS_HIT, SoundSource.HOSTILE, 2.0F, 0.6F);
-      }
-      if (this.noticed > 100 || this.phaseTicks > 20 * 30) {
-         this.vanish();
-      }
-   }
-
-   @Override
-   public void handleEntityEvent(byte id) {
-      if (id == 70) {
-         this.knockTicks = 8;
-      } else {
-         super.handleEntityEvent(id);
-      }
-   }
-
-   /** Сидит секунду, потом прыгает; хвост держится за прошлую крону. */
-   private void leap(ServerLevel server, Player player) {
-      int t = this.phaseTicks % 36;
-      if (t == 20) {
-         BlockPos next = NunTrees.find(server, player, this.perch);
-         if (next == null || ++this.jumps > 8) {
-            this.vanish();
-            return;
-         }
-         this.jumpFrom = this.position();
-         this.entityData.set(ANCHOR, this.perch);
-         this.perch = next;
-         this.playSound(SoundEvents.AZALEA_LEAVES_BREAK, 2.5F, 0.6F);
-      }
-      if (t >= 20 && this.jumpFrom != null) {
-         double k = (t - 19) / 16.0;
-         Vec3 to = new Vec3(this.perch.getX() + 0.5, this.perch.getY() + 1.0, this.perch.getZ() + 0.5);
-         Vec3 at = this.jumpFrom.lerp(to, k).add(0.0, Math.sin(Math.PI * k) * 3.0, 0.0);
-         this.face(to);
-         this.setPos(at.x, at.y, at.z);
-         if (t == 35) {
-            this.playSound(SoundEvents.AZALEA_LEAVES_BREAK, 2.5F, 0.8F);
-            this.playSound(SoundEvents.WITCH_CELEBRATE, 1.5F, 0.6F);
-         }
-      } else {
-         this.face(player.position());
-      }
-   }
-
-   /** Точка, за которую держится хвост. */
-   public Vec3 anchorPoint() {
-      return this.getMood() == LEAP || this.getMood() == HANGING ? Vec3.atCenterOf(this.entityData.get(ANCHOR)) : null;
-   }
-
-   /** Скрипит и хихикает; подошёл под неё: падает в лицо. */
-   private void hang(Player player) {
-      this.setDeltaMovement(Vec3.ZERO);
-      if (this.phaseTicks % 40 == 5) {
-         this.playSound(SoundEvents.LADDER_STEP, 2.0F, 0.4F);
-      }
-      if (this.phaseTicks % 90 == 45) {
-         this.playSound(SoundEvents.WITCH_AMBIENT, 1.5F, 0.6F);
-      }
-      double dx = player.getX() - this.getX();
-      double dz = player.getZ() - this.getZ();
-      if (dx * dx + dz * dz < 9.0) {
-         this.jumpScare(player, false);
-      } else if (this.phaseTicks > 20 * 30) {
-         this.vanish();
-      }
-   }
-
-   public int getScareKind() {
-      return this.entityData.get(SCARE_KIND);
    }
 
    private void pose(int mood) {
@@ -294,11 +138,7 @@ public final class DeadNunEntity extends Monster {
       super.aiStep();
       this.grabTicks = this.getPreyId() < 0 ? 0 : this.grabTicks + 1;
       int mood = this.getMood();
-      this.screamTicks = mood == SCREAM ? this.screamTicks + 1 : 0;
-      boolean upright = mood == SCREAM || mood == STALK || mood == KNOCKING || mood == WAVE || mood == LEAP || mood == HANGING;
-      if (this.knockTicks > 0) {
-         this.knockTicks--;
-      }
+      boolean upright = mood == SCREAM || mood == STALK;
       this.standOld = this.stand;
       this.stand += upright ? Math.min(0.2F, 1.0F - this.stand) : -Math.min(0.2F, this.stand);
       this.updateHitbox(upright || mood == HUNT);
@@ -328,7 +168,7 @@ public final class DeadNunEntity extends Monster {
       }
       if (this.scenario < 0) {
          // из яйца или /summon: выбирает сценарий сама
-         this.start(this.random.nextBoolean() ? this.random.nextInt(5) : KNOCK + this.random.nextInt(4), player);
+         this.start(this.random.nextInt(5), player);
       }
       this.age++;
       this.phaseTicks++;
@@ -348,7 +188,7 @@ public final class DeadNunEntity extends Monster {
          this.chase(player);
       } else {
          this.getNavigation().stop();
-         if (this.getPreyId() < 0 && this.scenario != KNOCK && this.scenario != TREE) {
+         if (this.getPreyId() < 0) {
             this.face(player.position());
          }
          switch (this.scenario) {
@@ -357,17 +197,13 @@ public final class DeadNunEntity extends Monster {
             case BEHIND -> this.behind(player);
             case FEAST -> this.feast(server, player);
             case CHASE -> this.waitForChase(player);
-            case KNOCK -> this.knock(player);
-            case WINDOW -> this.window(server, player);
-            case TREE -> this.leap(server, player);
-            case HANG -> this.hang(player);
             default -> this.vanish();
          }
       }
    }
 
    private void watch() {
-      if (this.watched > 60 || this.age > 20 * 40) {
+      if (this.watched > 25 || this.age > 20 * 40) {
          this.vanish();
       }
    }
@@ -460,25 +296,18 @@ public final class DeadNunEntity extends Monster {
    /** Скример: прыгает прямо в лицо. Картинку на экране рисует клиент. */
    private void jumpScare(Player player, boolean thenChase) {
       Vec3 look = player.getViewVector(1.0F);
-      Vec3 flat = new Vec3(look.x, 0.0, look.z).normalize().scale(1.7);
+      Vec3 flat = new Vec3(look.x, 0.0, look.z).normalize().scale(1.4);
       this.chaseAfterScare = thenChase;
-      this.noPhysics = false;
       this.getNavigation().stop();
       this.setTarget(null);
       this.setNoGravity(true);
       this.setDeltaMovement(Vec3.ZERO);
-      // голова (2.82 блока от ступней) оказывается на уровне глаз
-      this.teleportTo(player.getX() + flat.x, player.getEyeY() - 2.82, player.getZ() + flat.z);
-      int kind = this.random.nextInt(5);
-      this.lastKind = kind == this.lastKind ? (kind + 1) % 5 : kind;
-      this.entityData.set(SCARE_KIND, this.lastKind);
-      if (player instanceof ServerPlayer seen) {
-         seen.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(player.getX() + flat.x * 0.85, player.getEyeY(), player.getZ() + flat.z * 0.85));
-      }
+      this.teleportTo(player.getX() + flat.x, player.getY(), player.getZ() + flat.z);
       this.face(player.position());
       this.pose(SCREAM);
       player.playNotifySound(SoundEvents.ELDER_GUARDIAN_CURSE, net.minecraft.sounds.SoundSource.HOSTILE, 1.0F, 1.4F);
       player.playNotifySound(SoundEvents.ENDERMAN_SCREAM, net.minecraft.sounds.SoundSource.HOSTILE, 1.4F, 0.6F);
+      player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 60));
    }
 
    private void scream(Player player) {
@@ -486,7 +315,6 @@ public final class DeadNunEntity extends Monster {
       this.face(player.position());
       if (this.phaseTicks >= SCARE_TICKS) {
          this.setNoGravity(false);
-         this.teleportTo(this.getX(), player.getY(), this.getZ());
          if (this.chaseAfterScare) {
             // отскакивает, давая фору
             Vec3 away = this.position().subtract(player.position()).normalize().scale(4.0);

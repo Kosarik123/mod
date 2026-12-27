@@ -22,9 +22,6 @@ public final class NunHooks {
          }
       }
 
-      if (var0.getMood() == DeadNunEntity.KNOCKING || var0.getMood() == DeadNunEntity.WAVE || var0.getMood() == DeadNunEntity.LEAP || var0.getMood() == DeadNunEntity.HANGING) {
-         var5 = 0;
-      }
       return var0.getMood() + 100 * var5;
    }
 

@@ -1058,9 +1058,6 @@ public final class DeadNunModel extends HierarchicalModel<DeadNunEntity> {
       s.deathTime = entity.deathTime > 0 ? entity.deathTime + partialTick : 0.0F;
       s.mood = NunHooks.mood(entity);
       s.stand = Mth.lerp(partialTick, entity.standOld, entity.stand);
-      s.knock = entity.knockTicks > 0 ? Mth.sin((float)Math.PI * Math.min(1.0F, (8 - entity.knockTicks + partialTick) / 8.0F)) : 0.0F;
-      s.kind = entity.getScareKind();
-      s.scare = Math.min(1.0F, (entity.screamTicks + partialTick) / 24.0F);
       s.grab = 0.0F;
       s.preyX = 0.0F;
       s.preyY = 10.0F;
@@ -1075,15 +1072,6 @@ public final class DeadNunModel extends HierarchicalModel<DeadNunEntity> {
          s.preyY = (float)(24.0 - 16.0 * delta.y);
          s.preyZ = (float)(-16.0 * (-delta.x * sin + delta.z * cos));
          s.grab = Math.min(1.0F, (entity.grabTicks + partialTick) / 10.0F);
-      }
-      Vec3 hold = entity.anchorPoint();
-      if (hold != null) {
-         Vec3 delta = hold.subtract(entity.getPosition(partialTick));
-         float yaw = s.bodyRot * (float) (Math.PI / 180.0);
-         s.preyX = (float)(16.0 * (delta.x * Math.cos(yaw) + delta.z * Math.sin(yaw)));
-         s.preyY = (float)(24.0 - 16.0 * delta.y);
-         s.preyZ = (float)(-16.0 * (-delta.x * Math.sin(yaw) + delta.z * Math.cos(yaw)));
-         s.grab = 1.0F;
       }
       NunWalls.capture(s, entity, partialTick);
       this.animate(s);
@@ -1215,74 +1203,7 @@ public final class DeadNunModel extends HierarchicalModel<DeadNunEntity> {
          this.jaw.xRot += 0.3F;
       }
 
-      if (state.mood == 11) { // прыжок
-         this.leftArm.xRot -= 1.5F;
-         this.rightArm.xRot -= 1.5F;
-         this.leftLeg.xRot -= 0.8F;
-         this.rightLeg.xRot -= 0.8F;
-         this.leftShin.xRot += 1.4F;
-         this.rightShin.xRot += 1.4F;
-         this.chest.xRot += 0.35F;
-      }
-
-      if (state.mood == 12) { // вниз головой, раскачивается
-         float swing = Mth.sin(age * 0.1F);
-         this.hips.xRot += 2.6F;
-         this.hips.zRot += swing * 0.25F;
-         this.leftArm.xRot += 2.2F + swing * 0.2F;
-         this.rightArm.xRot += 2.2F - swing * 0.2F;
-         this.head.xRot -= 1.6F;
-         this.head.zRot += swing * 0.6F;
-         this.jaw.xRot += 0.5F;
-      }
-
-      if (state.mood == 4) { // стук
-         this.rightArm.xRot += -1.6F - state.knock * 0.3F;
-         this.rightArm.zRot += -0.3F;
-         this.rightForearm.xRot += -0.9F + state.knock * 1.2F;
-         this.chest.xRot += state.knock * 0.12F;
-         this.head.zRot += 0.4F;
-      }
-
-      if (state.mood == 10) { // машет и смеётся
-         float laugh = Math.abs(Mth.sin(age * 1.2F));
-         this.rightArm.zRot += 2.0F;
-         this.rightForearm.zRot += 0.4F + Mth.sin(age * 0.6F) * 0.7F;
-         this.head.zRot += 0.4F;
-         this.head.xRot += -laugh * 0.2F;
-         this.jaw.xRot += 0.4F + laugh * 0.5F;
-         this.chest.xRot += laugh * 0.08F;
-      }
-
       TailCoil.animate(this, state);
-      if (state.mood % 100 == 3) {
-         scare(state.kind, state.scare, age);
-      }
-   }
-
-   /** Пять разных скримеров: двигается настоящая голова модели. */
-   private void scare(int kind, float p, float age) {
-      float in = Math.min(1.0F, p * 4.0F);
-      float size = 1.15F;
-      if (kind == 0) { // бросок в лицо
-         this.head.z -= 4.0F * p * p;
-         size = 1.0F + 0.5F * p;
-         this.jaw.xRot += 0.5F * in;
-      } else if (kind == 1) { // голова прокручивается
-         this.head.zRot += 6.2832F * p;
-      } else if (kind == 2) { // выныривает снизу
-         this.hips.y += 22.0F * (1.0F - in);
-         this.head.xRot -= 0.5F * (1.0F - p);
-      } else if (kind == 3) { // дёргается и клацает
-         this.head.x += Mth.sin(age * 4.3F) * 1.2F;
-         this.head.yRot += Mth.sin(age * 3.1F) * 0.7F;
-         this.jaw.xRot += Mth.sin(age * 2.7F) * 0.8F;
-      } else { // заваливает голову набок и тянется
-         this.head.yRot += 0.9F * in;
-         this.head.z -= 3.0F * p;
-         this.jaw.xRot += 0.6F * p;
-      }
-      this.head.xScale = this.head.yScale = this.head.zScale = size;
    }
 
    private static float bez(float a, float b, float c, float d, float t) {
