@@ -196,6 +196,15 @@ public final class DeadNunEntity extends Monster {
       } else {
          boolean sneakedUp = player != null && this.screamCooldown <= 0 && this.distanceTo(player) < 4.0F && this.hasLineOfSight(player);
          if (!sneakedUp || mood != 0 && mood != 2 && mood != 5 && mood != 7 && mood != 1) {
+            // нападает первой: увидела игрока, значит начинает бой
+            if ((mood == 0 || mood == 1 || mood == 2 || mood == 5 || mood == 7) && player != null && !player.isCreative()
+               && this.distanceTo(player) < 24.0F && this.hasLineOfSight(player)) {
+               if (this.getPreyId() >= 0) {
+                  this.release();
+               }
+               this.startHunting(player);
+               return;
+            }
             switch (mood) {
                case 1:
                   this.tickTail(server);
@@ -209,8 +218,11 @@ public final class DeadNunEntity extends Monster {
                   }
 
                   if (this.moodTicks > 25) {
-                     this.destination = player == null ? null : NunSpots.find(server, player, 8.0, 18.0, false);
-                     this.setMood(player == null ? 0 : 4);
+                     if (player != null && !player.isCreative()) {
+                        this.startHunting(player);
+                     } else {
+                        this.calm();
+                     }
                   }
                   break;
                case 4:
@@ -303,12 +315,8 @@ public final class DeadNunEntity extends Monster {
          this.vanish(server, player);
          return;
       }
-      if (this.moodTicks > 1200) {
-         if (this.random.nextBoolean()) {
-            this.startHunting(player);
-         } else {
-            this.moodTicks = 0;
-         }
+      if (this.moodTicks > 400 || this.moodTicks > 60 && this.distanceTo(player) < 9.0F && this.hasLineOfSight(player)) {
+         this.startHunting(player);
          return;
       }
       this.getNavigation().stop();

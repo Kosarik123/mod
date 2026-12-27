@@ -36,6 +36,20 @@ public final class NunSpots {
       return null;
    }
 
+   /** Место рядом с кроватью, откуда видно игрока. */
+   public static Vec3 nearBed(ServerLevel level, Player player) {
+      for (int i = 0; i < 200; i++) {
+         BlockPos pos = player.blockPosition().offset(level.random.nextInt(13) - 6, level.random.nextInt(3) - 1, level.random.nextInt(13) - 6);
+         if (pos.distSqr(player.blockPosition()) >= 4.0 && level.hasChunkAt(pos) && standable(level, pos)) {
+            Vec3 spot = Vec3.atBottomCenterOf(pos);
+            if (sees(level, player, spot)) {
+               return spot;
+            }
+         }
+      }
+      return null;
+   }
+
    private static boolean standable(ServerLevel level, BlockPos pos) {
       return !empty(level, pos.below()) && empty(level, pos) && empty(level, pos.above())
          && level.getFluidState(pos).isEmpty() && level.getFluidState(pos.below()).isEmpty();
