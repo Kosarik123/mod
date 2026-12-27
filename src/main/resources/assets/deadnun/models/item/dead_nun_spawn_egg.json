@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "deadnun:item/dead_nun_spawn_egg"
+  }
+}
