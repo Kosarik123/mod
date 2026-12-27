@@ -5,6 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: cp -r src/. deadnun-forge-1.20.1-source/deadnun-forge-1.20.1/src/
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
