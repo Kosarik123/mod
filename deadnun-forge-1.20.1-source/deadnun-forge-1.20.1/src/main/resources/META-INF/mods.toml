@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="deadnun"
+version="1.0.11"
+displayName="Мёртвая монахиня"
+authors="Dead Nun Mod"
+description='''Добавляет в Minecraft жуткую монахиню, которая появляется в тёмных местах и охотится на игрока.'''
+
+[[dependencies.deadnun]]
+modId="forge"
+mandatory=true
+versionRange="[47.0.0,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.deadnun]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
