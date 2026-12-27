@@ -33,7 +33,13 @@ public final class NunWalls {
       if (var2 != null) {
          smooth(var2.entity, var0, var1.ageInTicks);
          hair(var0, var1);
-         body(var2, var0);
+         if (var2.entity.getMood() == DeadNunEntity.LEAP || var2.entity.getMood() == DeadNunEntity.HANGING) {
+            return;
+         }
+         int mood = var2.entity.getMood();
+         if (mood != DeadNunEntity.KNOCKING && mood != DeadNunEntity.WAVE) {
+            body(var2, var0);
+         }
          tail(var2, var0);
       }
    }

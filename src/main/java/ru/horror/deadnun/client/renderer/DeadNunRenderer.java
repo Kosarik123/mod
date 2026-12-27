@@ -1,6 +1,7 @@
 package ru.horror.deadnun.client.renderer;
 
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.resources.ResourceLocation;
 import ru.horror.deadnun.DeadNunMod;
@@ -13,6 +14,11 @@ public final class DeadNunRenderer extends MobRenderer<DeadNunEntity, DeadNunMod
 
    public DeadNunRenderer(EntityRendererProvider.Context context) {
       super(context, new DeadNunModel(context.bakeLayer(ModEntityModelLayers.DEAD_NUN)), 0.55F);
+   }
+
+   @Override
+   protected int getBlockLightLevel(DeadNunEntity entity, BlockPos pos) {
+      return entity.getMood() == DeadNunEntity.SCREAM ? 15 : super.getBlockLightLevel(entity, pos);
    }
 
    @Override

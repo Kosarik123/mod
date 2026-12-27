@@ -59,18 +59,17 @@ public final class NunDirector {
       }
    }
 
-   /** Под землёй или ночью, не в творческом режиме. */
+   /** В любое время и где угодно, но не в творческом режиме. */
    private static boolean scary(ServerPlayer player) {
       if (player.isCreative() || player.isSpectator() || !player.isAlive() || player.isSleeping()) {
          return false;
       }
-      ServerLevel level = player.serverLevel();
-      return player.getY() <= 60.0 && !level.canSeeSky(player.blockPosition()) || level.isNight();
+      return true;
    }
 
    private static boolean play(ServerPlayer player) {
       int[] list = {DeadNunEntity.WATCH, DeadNunEntity.CREEP, DeadNunEntity.BEHIND, DeadNunEntity.FEAST,
-         DeadNunEntity.CHASE, SOUNDS_ONLY};
+         DeadNunEntity.CHASE, DeadNunEntity.KNOCK, DeadNunEntity.WINDOW, DeadNunEntity.TREE, DeadNunEntity.HANG, SOUNDS_ONLY};
       int pick = list[player.getRandom().nextInt(list.length)];
       if (pick == LAST.getOrDefault(player.getUUID(), -1)) {
          pick = list[player.getRandom().nextInt(list.length)];
@@ -79,6 +78,13 @@ public final class NunDirector {
       if (pick == SOUNDS_ONLY) {
          noise(player);
          done = true;
+      } else if (pick == DeadNunEntity.KNOCK || pick == DeadNunEntity.WINDOW) {
+         done = NunHouse.find(player.serverLevel(), player, pick == DeadNunEntity.WINDOW) != null
+            && spawn(player, player.position(), pick);
+      } else if (pick == DeadNunEntity.TREE) {
+         done = NunTrees.find(player.serverLevel(), player, null) != null && spawn(player, player.position(), pick);
+      } else if (pick == DeadNunEntity.HANG) {
+         done = NunCeiling.find(player.serverLevel(), player) != null && spawn(player, player.position(), pick);
       } else {
          double min = pick == DeadNunEntity.BEHIND ? 2.0 : 10.0;
          double max = pick == DeadNunEntity.BEHIND ? 4.0 : 24.0;
@@ -100,7 +106,7 @@ public final class NunDirector {
       nun.moveTo(spot.x, spot.y, spot.z, 0.0F, 0.0F);
       level.addFreshEntity(nun);
       nun.start(scenario, player);
-      if (scenario != DeadNunEntity.BEHIND && scenario != DeadNunEntity.SCARE) {
+      if (scenario != DeadNunEntity.BEHIND && scenario != DeadNunEntity.SCARE && scenario != DeadNunEntity.KNOCK && scenario != DeadNunEntity.WINDOW && scenario != DeadNunEntity.TREE && scenario != DeadNunEntity.HANG) {
          level.playSound(null, spot.x, spot.y, spot.z, SoundEvents.SOUL_ESCAPE, SoundSource.HOSTILE, 3.0F, 0.6F);
       }
       return true;

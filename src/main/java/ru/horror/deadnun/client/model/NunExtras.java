@@ -126,7 +126,7 @@ final class NunExtras {
       float var4 = var3 % 90.0F / 40.0F;
       int var5 = -1;
       float var6 = 0.0F;
-      if (var1.mood == 0 && var1.grab < 0.01F && var1.deathTime <= 0.0F && var4 < 1.0F) {
+      if ((var1.mood == 0 || var1.mood == 8) && var1.grab < 0.01F && var1.deathTime <= 0.0F && var4 < 1.0F) {
          var5 = new Random((long)(var3 / 90.0F) * 7919L).nextInt(9);
          var6 = Math.min(1.0F, (float)Math.sin(Math.PI * var4) * 1.8F);
       }
